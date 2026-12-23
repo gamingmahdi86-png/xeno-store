@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>XENO STORE — Mini App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-mint: #eef7f5;
+      --surface: #ffffff;
+      --surface-soft: #f4faf8;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --teal: #0f766e;
+      --teal-dark: #115e59;
+      --teal-soft: #ccfbf1;
+      --border: #e2ece9;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(180deg, #e7f5f2 0%, #f7fbfa 38%, #f1f5f9 100%);
+      color: var(--ink);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Hide scrollbar for horizontal chips */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Live purchase ticker marquee */
+    @keyframes tickerSlide {
+      0% { transform: translateX(0%); }
+      100% { transform: translateX(-50%); }
+    }
+    .ticker-track {
+      display: flex;
+      width: max-content;
+      animation: tickerSlide 24s linear infinite;
+    }
+    .ticker-track:hover { animation-play-state: paused; }
+
+    /* Smooth tab entrance */
+    .tab-panel { display: none; animation: panelIn 0.2s ease-out; }
+    .tab-panel.active { display: block; }
+    @keyframes panelIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Elevated Deposit FAB */
+    .deposit-fab {
+      transform: translateY(-18px);
+      box-shadow: 0 12px 24px -6px rgba(15, 118, 110, 0.45), 0 0 0 5px #ffffff;
+    }
+
+    /* Drawer slide-up */
+    .sheet-backdrop {
+      backdrop-filter: blur(4px);
+      background: rgba(15, 23, 42, 0.45);
+    }
+  </style>
+</head>
+<body class="pb-28">
+
+  <!-- Top Sticky Header -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-[#e2ece9]">
+    <div class="max-w-md mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <img
+          src="https://placehold.co/80x80/0f766e/ffffff?text=XENO"
+          onerror="this.src='https://placehold.co/80x80/0f766e/ffffff?text=X'"
+          alt="XENO STORE"
+          class="w-10 h-10 rounded-full object-cover ring-2 ring-teal-500/30 shrink-0"
+        />
+        <div class="min-w-0">
+          <p class="text-[11px] font-medium text-slate-500 leading-tight">Welcome back,</p>
+          <p id="headerUserName" class="text-sm font-bold text-slate-900 truncate">XENO STORE</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Balance Pill + Quick Add -->
+        <div class="flex items-center bg-teal-50 border border-teal-200/80 rounded-full pl-2.5 pr-1 py-1 gap-1.5">
+          <span class="text-xs font-extrabold text-teal-900" id="headerBalance">৳0.00</span>
+          <button
+            type="button"
+            onclick="switchTab('deposit')"
+            aria-label="Quick Add Balance"
+            class="w-6 h-6 rounded-full bg-teal-700 hover:bg-teal-800 active:scale-95 text-white flex items-center justify-center text-sm font-bold transition"
+          >+</button>
+        </div>
+        <!-- Admin Drawer Trigger -->
+        <button
+          type="button"
+          onclick="openAdminDrawer()"
+          title="Admin Panel"
+          class="relative w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 flex items-center justify-center text-slate-700 border border-slate-200 transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Shell -->
+  <main class="max-w-md mx-auto px-3.5 pt-3 space-y-4">
+
+    <!-- ================= 1. HOME TAB ================= -->
+    <section id="tab-home" class="tab-panel active space-y-4">
+      <!-- Search Bar -->
+      <div class="relative">
+        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+        <input
+          id="homeSearchInput"
+          type="text"
+          oninput="filterHomeCatalog()"
+          placeholder="Search products, mails, proxy, VPN, META AI..."
+          class="w-full bg-white border border-[#dce9e5] rounded-2xl pl-10 pr-10 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+        />
+        <button
+          type="button"
+          onclick="clearHomeSearch()"
+          id="clearSearchBtn"
+          class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-slate-700"
+        >Clear</button>
+      </div>
+
+      <!-- Welcome Banner -->
+      <div class="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0f766e] via-[#0d9488] to-[#14b8a6] text-white p-4 shadow-md">
+        <div class="relative z-10 flex items-center justify-between gap-3">
+          <div class="space-y-1">
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-semibold">
+              👑 XENO STORE Mini App
+            </span>
+            <h2 class="text-lg font-extrabold tracking-tight leading-snug">Instant Digital Store</h2>
+            <p class="text-xs text-teal-50/95 leading-relaxed">
+              Fresh Mails, Residential Proxy, VPN, META AI &amp; OTP with auto-delivery.
+            </p>
+          </div>
+          <button
+            type="button"
+            onclick="switchTab('deposit')"
+            class="shrink-0 bg-white text-teal-900 font-bold text-xs px-3.5 py-2.5 rounded-2xl shadow hover:bg-teal-50 active:scale-95 transition"
+          >
+            Add ৳
+          </button>
+        </div>
+        <div class="pointer-events-none absolute -right-8 -bottom-8 w-32 h-32 rounded-full bg-white/10"></div>
+      </div>
+
+      <!-- Top Selling Card -->
+      <div class="bg-white rounded-3xl p-3.5 border border-[#e2ece9] shadow-sm">
+        <div class="flex items-center justify-between mb-2.5">
+          <div class="flex items-center gap-1.5">
+            <span class="text-amber-500 text-sm">⚡</span>
+            <h3 class="text-sm font-extrabold text-slate-900">Top Selling</h3>
+          </div>
+          <span class="text-[11px] font-semibold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full">Live Stock</span>
+        </div>
+        <div class="flex items-center justify-between gap-3 bg-[#f4faf8] border border-[#dcece8] rounded-2xl p-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-11 h-11 rounded-2xl bg-[#0a66c2] text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm">
+              in
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-slate-900 truncate">LinkedIn Hot-Mail</p>
+              <p class="text-xs text-slate-500">
+                <span class="font-bold text-teal-800">৳12.00</span> • <span class="text-emerald-700 font-medium">3,104 sold</span>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onclick="openBuyModal('linkedin_hotmail')"
+            class="shrink-0 bg-teal-700 hover:bg-teal-800 active:scale-95 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition"
+          >
+            Buy
+          </button>
+        </div>
+      </div>
+
+      <!-- Category Grid -->
+      <div class="bg-white rounded-3xl p-3.5 border border-[#e2ece9] shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-extrabold text-slate-900">Categories</h3>
+          <span id="activeCatLabel" class="text-[11px] font-semibold text-slate-500">All Products</span>
+        </div>
+        <div id="categoryGrid" class="grid grid-cols-3 gap-2"></div>
+      </div>
+
+      <!-- Best Seller Cards -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between px-0.5">
+          <h3 class="text-sm font-extrabold text-slate-900">Best Sellers</h3>
+          <span id="productCountBadge" class="text-xs font-semibold text-slate-500">6 items</span>
+        </div>
+        <div id="bestSellerGrid" class="grid grid-cols-2 gap-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ================= 2. NUM & MAIL TAB ================= -->
+    <section id="tab-nummail" class="tab-panel space-y-3.5">
+      <div class="bg-white rounded-3xl p-3.5 border border-[#e2ece9] shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900">Num &amp; Mail</h2>
+            <p class="text-xs text-slate-500">Temp numbers for SMS &amp; fresh mail verification</p>
+          </div>
+          <!-- Browse / My Orders Toggle -->
+          <div class="inline-flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
+            <button type="button" id="nmModeBrowse" onclick="setNumMailMode('browse')" class="px-2.5 py-1 rounded-lg bg-white text-teal-800 shadow-sm">Browse</button>
+            <button type="button" id="nmModeOrders" onclick="setNumMailMode('orders')" class="px-2.5 py-1 rounded-lg text-slate-600">My Orders</button>
+          </div>
+        </div>
+
+        <!-- SMS / Mail Switch -->
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="nmTypeSms" onclick="setNumMailType('sms')" class="py-2 rounded-2xl text-xs font-bold bg-teal-700 text-white transition">📱 SMS Numbers</button>
+          <button type="button" id="nmTypeMail" onclick="setNumMailType('mail')" class="py-2 rounded-2xl text-xs font-bold bg-slate-100 text-slate-700 transition">✉️ Mail Accounts</button>
+        </div>
+
+        <input
+          id="numMailSearch"
+          type="text"
+          oninput="renderNumMailList()"
+          placeholder="Search WhatsApp, Telegram, Facebook..."
+          class="w-full bg-[#f4faf8] border border-[#dcece8] rounded-2xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+        />
+
+        <!-- Quick Service Chips -->
+        <div id="serviceChips" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+      </div>
+
+      <!-- Browse View -->
+      <div id="nmBrowseView" class="space-y-2.5"></div>
+
+      <!-- My Orders View -->
+      <div id="nmOrdersView" class="hidden space-y-2.5"></div>
+    </section>
+
+    <!-- ================= 3. DEPOSIT TAB (ELEVATED CENTER) ================= -->
+    <section id="tab-deposit" class="tab-panel space-y-3.5">
+      <div class="bg-gradient-to-br from-teal-800 to-teal-600 rounded-3xl p-4 text-white shadow-md">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-xs text-teal-100">Available Wallet Balance</p>
+            <p id="depositWalletBal" class="text-2xl font-extrabold mt-0.5">৳0.00</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-semibold">Min ৳20</span>
+        </div>
+      </div>
+
+      <form onsubmit="submitDepositRequest(event)" class="bg-white rounded-3xl p-4 border border-[#e2ece9] shadow-sm space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Amount (BDT)</label>
+          <input
+            id="depositAmountInput"
+            type="number"
+            min="20"
+            step="1"
+            value="100"
+            required
+            class="w-full bg-[#f4faf8] border border-[#dcece8] rounded-2xl px-3.5 py-2.5 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+          />
+          <div class="grid grid-cols-4 gap-2 mt-2">
+            <button type="button" onclick="setQuickDeposit(100)" class="py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-bold border border-teal-200/70">৳100</button>
+            <button type="button" onclick="setQuickDeposit(200)" class="py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-bold border border-teal-200/70">৳200</button>
+            <button type="button" onclick="setQuickDeposit(500)" class="py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-bold border border-teal-200/70">৳500</button>
+            <button type="button" onclick="setQuickDeposit(1000)" class="py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs font-bold border border-teal-200/70">৳1000</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Pay With</label>
+          <div id="paymentMethodsGrid" class="grid grid-cols-2 gap-2"></div>
+        </div>
+
+        <!-- Payment Instruction Box -->
+        <div id="paymentInstructionBox" class="rounded-2xl bg-[#f4faf8] border border-[#cde5df] p-3 text-xs space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-teal-900" id="payInstTitle">bKash Send Money</span>
+            <button type="button" onclick="copyPaymentNumber()" class="text-teal-700 font-bold underline">Copy</button>
+          </div>
+          <p class="font-mono text-sm font-extrabold text-slate-900" id="payInstNumber">01871552496</p>
+          <p class="text-slate-500" id="payInstNote">Send Money and paste the Transaction ID (TrxID) below.</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Transaction ID / Ref</label>
+          <input
+            id="depositTrxInput"
+            type="text"
+            required
+            placeholder="e.g. 9XK4L2M1P0"
+            class="w-full bg-[#f4faf8] border border-[#dcece8] rounded-2xl px-3.5 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+          />
+        </div>
+
+        <button
+          type="submit"
+          class="w-full py-3 rounded-2xl bg-teal-700 hover:bg-teal-800 active:scale-[0.99] text-white font-extrabold text-sm shadow-md transition"
+        >
+          Continue to Pay &amp; Submit
+        </button>
+      </form>
+
+      <!-- Recent Deposit Submissions -->
+      <div class="bg-white rounded-3xl p-3.5 border border-[#e2ece9] shadow-sm space-y-2">
+        <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Deposit History</h3>
+        <div id="depositHistoryList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- ================= 4. CHECKER / TOOLS (MB CHECK) TAB ================= -->
+    <section id="tab-tools" class="tab-panel space-y-3.5">
+      <div class="bg-white rounded-3xl p-3.5 border border-[#e2ece9] shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900">MB Check &amp; Tools</h2>
+            <p class="text-xs text-slate-500">Check proxy traffic &amp; fetch verification codes</p>
+          </div>
+          <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">Online</span>
+        </div>
+
+        <!-- Sub-tabs -->
+        <div class="grid grid-cols-4 gap-1.5 bg-slate-100 p-1 rounded-2xl text-[11px] font-bold">
+          <button type="button" data-subtool="mb" onclick="setToolSubtab('mb')" class="tool-sub-btn py-2 rounded-xl bg-white text-teal-800 shadow-sm">MB Check</button>
+          <button type="button" data-subtool="outlook" onclick="setToolSubtab('outlook')" class="tool-sub-btn py-2 rounded-xl text-slate-600">Outlook</button>
+          <button type="button" data-subtool="gmail" onclick="setToolSubtab('gmail')" class="tool-sub-btn py-2 rounded-xl text-slate-600">Gmail</button>
+          <button type="button" data-subtool="otp" onclick="setToolSubtab('otp')" class="tool-sub-btn py-2 rounded-xl text-slate-600">OTP Mail</button>
+        </div>
+
+        <!-- Sub-panel: MB Check -->
+        <div id="subtool-mb" class="space-y-3">
+          <div class="grid grid-cols-2 gap-2" id="proxyProvidersGrid"></div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-bold text-slate-700">Paste proxies (one per line)</label>
+              <span id="proxyLineCounter" class="text-[11px] font-semibold text-slate-500">0 / 20</span>
+            </div>
+            <textarea
+              id="proxyBulkInput"
+              rows="5"
+              oninput="updateProxyCounter()"
+              placeholder="ip:port:user:pass&#10;host:port@user:pass"
+              class="w-full bg-[#f4faf8] border border-[#dcece8] rounded-2xl p-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+            ></textarea>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="pasteSampleProxies()" class="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">Paste Sample</button>
+            <button type="button" onclick="clearProxies()" class="py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700">Clear</button>
+            <button type="button" onclick="runMbCheck()" class="py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-xs font-bold text-white">Check MB</button>
+          </div>
+          <div id="mbCheckResults" class="space-y-1.5"></div>
+        </div>
+
+        <!-- Sub-panel: Outlook / Gmail / OTP Mail -->
+        <div id="subtool-code" class="hidden space-y-2.5">
+          <p id="codeToolDesc" class="text-xs text-slate-500">Enter email address to fetch latest verification code.</p>
+          <input
+            id="codeEmailInput"
+            type="email"
+            placeholder="account@outlook.com"
+            class="w-full bg-[#f4faf8] border border-[#dcece8] rounded-2xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+          />
+          <button type="button" onclick="fetchMailCode()" class="w-full py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-extrabold">
+            Fetch Code
+          </button>
+          <div id="codeResultBox" class="hidden rounded-2xl bg-teal-50 border border-teal-200 p-3 text-xs font-mono text-teal-950"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 5. PROFILE TAB ================= -->
+    <section id="tab-profile" class="tab-panel space-y-3.5">
+      <div class="bg-white rounded-3xl p-4 border border-[#e2ece9] shadow-sm flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <img
+            src="https://placehold.co/96x96/0f766e/ffffff?text=XENO"
+            onerror="this.src='https://placehold.co/96x96/0f766e/ffffff?text=X'"
+            alt="Avatar"
+            class="w-12 h-12 rounded-2xl object-cover"
+          />
+          <div>
+            <h2 id="profileName" class="text-sm font-extrabold text-slate-900">XENO User</h2>
+            <p id="profileUid" class="text-xs text-slate-500">ID: 000000</p>
+          </div>
+        </div>
+        <div class="text-right">
+          <p class="text-[11px] text-slate-500">Balance</p>
+          <p id="profileBalance" class="text-base font-extrabold text-teal-800">৳0.00</p>
+        </div>
+      </div>
+
+      <!-- Quick Actions -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" onclick="copyReferLink()" class="bg-white border border-[#e2ece9] rounded-2xl p-3 text-left shadow-sm active:scale-98 transition">
+          <p class="text-xs font-extrabold text-slate-900">🔗 Refer &amp; Earn</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">Tap to copy invite link</p>
+        </button>
+        <button type="button" onclick="openSupportChat()" class="bg-white border border-[#e2ece9] rounded-2xl p-3 text-left shadow-sm active:scale-98 transition">
+          <p class="text-xs font-extrabold text-slate-900">💬 Support</p>
+          <p class="text-[11px] text-teal-700 font-semibold mt-0.5">@XENOADMIN102</p>
+        </button>
+        <button type="button" onclick="quickFilterCategory('fb_otp')" class="bg-white border border-[#e2ece9] rounded-2xl p-3 text-left shadow-sm active:scale-98 transition">
+          <p class="text-xs font-extrabold text-slate-900">📘 Facebook OTP</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">Quick access to OTP</p>
+        </button>
+        <button type="button" onclick="openAdminDrawer()" class="bg-teal-700 text-white rounded-2xl p-3 text-left shadow-sm active:scale-98 transition">
+          <p class="text-xs font-extrabold">🛠️ Admin Panel</p>
+          <p class="text-[11px] text-teal-100 mt-0.5">Manage store &amp; stock</p>
+        </button>
+      </div>
+
+      <!-- Order History -->
+      <div class="bg-white rounded-3xl p-3.5 border border-[#e2ece9] shadow-sm space-y-2">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Order History</h3>
+          <span id="profileOrderCount" class="text-xs font-bold text-teal-700">0 orders</span>
+        </div>
+        <div id="profileOrderList" class="space-y-2"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Live Mock Purchase Ticker Bar -->
+  <div class="fixed bottom-[68px] left-0 right-0 z-20 bg-[#0f172a]/95 text-white border-t border-slate-800 py-1.5 overflow-hidden">
+    <div id="tickerTrack" class="ticker-track text-[11px] font-medium"></div>
+  </div>
+
+  <!-- 5-Tab Bottom Navigation Bar -->
+  <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#e2ece9]">
+    <div class="max-w-md mx-auto h-[68px] px-2 grid grid-cols-5 items-center text-center">
+      <button type="button" data-tab="home" onclick="switchTab('home')" class="nav-item flex flex-col items-center justify-center gap-0.5 text-teal-700">
+        <span class="text-lg leading-none">🏠</span>
+        <span class="text-[10px] font-bold">Home</span>
+      </button>
+      <button type="button" data-tab="nummail" onclick="switchTab('nummail')" class="nav-item flex flex-col items-center justify-center gap-0.5 text-slate-400">
+        <span class="text-lg leading-none">✉️</span>
+        <span class="text-[10px] font-semibold">Num &amp; Mail</span>
+      </button>
+      <button type="button" data-tab="deposit" onclick="switchTab('deposit')" class="nav-item flex flex-col items-center justify-center">
+        <span class="deposit-fab w-12 h-12 rounded-full bg-teal-700 hover:bg-teal-800 text-white flex items-center justify-center text-xl font-bold transition">
+          +
+        </span>
+        <span class="text-[10px] font-extrabold text-teal-800 -mt-3">Deposit</span>
+      </button>
+      <button type="button" data-tab="tools" onclick="switchTab('tools')" class="nav-item flex flex-col items-center justify-center gap-0.5 text-slate-400">
+        <span class="text-lg leading-none">🧪</span>
+        <span class="text-[10px] font-semibold">MB Check</span>
+      </button>
+      <button type="button" data-tab="profile" onclick="switchTab('profile')" class="nav-item flex flex-col items-center justify-center gap-0.5 text-slate-400">
+        <span class="text-lg leading-none">👤</span>
+        <span class="text-[10px] font-semibold">Profile</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ================= BUY / CART MODAL ================= -->
+  <div id="buyModal" class="fixed inset-0 z-50 hidden sheet-backdrop items-end justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-3xl p-5 space-y-4 shadow-2xl">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span class="text-[11px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full" id="buyModalCat">MAILS</span>
+          <h3 id="buyModalTitle" class="text-base font-extrabold text-slate-900 mt-1">Product</h3>
+          <p id="buyModalMeta" class="text-xs text-slate-500">৳0.00 / pc • Stock: 0</p>
+        </div>
+        <button type="button" onclick="closeBuyModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+      </div>
+
+      <div class="flex items-center justify-between bg-[#f4faf8] border border-[#dcece8] rounded-2xl p-3">
+        <span class="text-xs font-bold text-slate-700">Quantity</span>
+        <div class="flex items-center gap-3">
+          <button type="button" onclick="stepBuyQty(-1)" class="w-8 h-8 rounded-xl bg-white border border-slate-200 font-bold">−</button>
+          <input id="buyQtyInput" type="number" min="1" value="1" oninput="refreshBuyTotal()" class="w-16 text-center font-extrabold text-sm bg-white border border-slate-200 rounded-xl py-1.5" />
+          <button type="button" onclick="stepBuyQty(1)" class="w-8 h-8 rounded-xl bg-white border border-slate-200 font-bold">+</button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between text-sm font-extrabold">
+        <span class="text-slate-600">Total Payable</span>
+        <span id="buyTotalPrice" class="text-lg text-teal-800">৳0.00</span>
+      </div>
+
+      <button type="button" onclick="confirmBuyOrder()" class="w-full py-3 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-sm shadow-md">
+        Confirm Instant Purchase
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= ADMIN PANEL DRAWER ================= -->
+  <div id="adminDrawer" class="fixed inset-0 z-50 hidden sheet-backdrop items-end justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-3xl max-h-[85vh] flex flex-col shadow-2xl">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">🛠️ XENO STORE Admin Panel</h3>
+          <p class="text-[11px] text-slate-500">Quick controls &amp; local preview actions</p>
+        </div>
+        <button type="button" onclick="closeAdminDrawer()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-bold">✕</button>
+      </div>
+      <div id="adminActionsGrid" class="p-4 overflow-y-auto grid grid-cols-2 gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toastBox" class="fixed top-16 left-1/2 -translate-x-1/2 z-[60] hidden bg-slate-900 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg"></div>
+
+  <script>
+    // Telegram WebApp SDK safe init
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      try {
+        tg.ready();
+        tg.expand();
+        tg.setHeaderColor('#ffffff');
+      } catch (_) {}
+    }
+
+    const tgUser = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || {
+      id: 7893706739,
+      first_name: 'XENO STORE',
+      username: 'xeno_admin'
+    };
+
+    const PAYMENT_INFO = {
+      bKash: { number: '01871552496', note: 'Send Money to this bKash Personal number & enter TrxID.' },
+      Nagad: { number: '01871552496', note: 'Send Money to this Nagad number & enter TrxID.' },
+      Rocket: { number: '01871552496', note: 'Send Money to this Rocket number & enter TrxID.' },
+      Binance: { number: '1073875892', note: 'Pay via Binance Pay UID (1 USDT ≈ ৳120) & enter Order ID.' }
+    };
+
+    const CATEGORIES = [
+      { key: 'all', label: 'All Products', icon: '🛍️', count: '197' },
+      { key: 'mails', label: 'Email / Mails', icon: '✉️', count: '84' },
+      { key: 'proxy', label: 'Proxy', icon: '🌐', count: '41' },
+      { key: 'vpn', label: 'VPN', icon: '🛡️', count: '29' },
+      { key: 'meta_ai', label: 'META AI', icon: '♾️', count: '32' },
+      { key: 'fb_otp', label: 'Facebook OTP', icon: '📘', count: '11' }
+    ];
+
+    const PRODUCTS = [
+      { key: 'linkedin_hotmail', name: 'LinkedIn Hot-Mail', category: 'mails', price: 12, stock: 820, badge: 'Best seller', ico: 'in' },
+      { key: 'outlook_fresh', name: 'Outlook.com Fresh', category: 'mails', price: 9, stock: 1440, badge: 'Instant', ico: '📧' },
+      { key: 'meta_ai_usa', name: 'USA Number Meta AI', category: 'meta_ai', price: 20, stock: 125, badge: 'Hot', ico: '🇺🇸' },
+      { key: 'proxy_gb_10', name: '10 GB Sub Proxy', category: 'proxy', price: 500, stock: 19, badge: 'Residential', ico: '🌐' },
+      { key: 'vpn_7d', name: 'Express VPN (7 Days)', category: 'vpn', price: 220, stock: 45, badge: 'Fast', ico: '🛡️' },
+      { key: 'fb_otp_bd', name: 'Facebook OTP (BD)', category: 'fb_otp', price: 18, stock: 64, badge: 'Live OTP', ico: '📘' }
+    ];
+
+    const SMS_SERVICES = [
+      { id: 'wa', name: 'WhatsApp', price: 16, stock: 20487, tag: 'Popular', ico: '💬' },
+      { id: 'tg', name: 'Telegram', price: 28, stock: 4120, tag: 'Cheapest', ico: '✈️' },
+      { id: 'fb', name: 'Facebook', price: 14, stock: 9830, tag: 'Most stock', ico: '📘' },
+      { id: 'ig', name: 'Instagram', price: 12, stock: 6310, tag: 'Popular', ico: '📸' },
+      { id: 'gg', name: 'Google / Gmail', price: 19, stock: 5190, tag: 'Popular', ico: '🇬' }
+    ];
+
+    const PROXY_PROVIDERS = ['H143 Proxy', '9Proxy', '711 Proxy', 'CIIProxy'];
+
+    const ADMIN_ACTIONS = [
+      'Set 2 Channels', 'Sync MailKini', 'MailKini Site', 'View Keys & Prices',
+      'Upload Stock File', 'Broadcast', 'Add Stock Text', 'Add/Manage User Balance',
+      'Ban/Unban User', 'Payment Numbers', 'Binance Rate', 'Export Orders CSV'
+    ];
+
+    const TICKER_EVENTS = [
+      'Riyad_Official bought Instagram OTP • ৳12',
+      'Nadia_bd bought Outlook.com • ৳9',
+      'Tanvir99 bought 10 GB Proxy • ৳500',
+      'Sabbir_x bought USA Meta AI • ৳20',
+      'Mim_store deposited • ৳500',
+      'Arif_otp bought LinkedIn Hot-Mail • ৳12'
+    ];
+
+    const state = {
+      balance: 250.00,
+      activeCat: 'all',
+      selectedBuyKey: null,
+      paymentMethod: 'bKash',
+      nmMode: 'browse',
+      nmType: 'sms',
+      nmChip: 'All',
+      proxyProvider: 'H143 Proxy',
+      codeToolType: 'outlook',
+      orders: [
+        { id: 'INV-1042', item: 'LinkedIn Hot-Mail x2', amount: 24, status: 'Delivered', time: 'Today, 03:40 AM' }
+      ],
+      deposits: [
+        { id: 'DEP-309', method: 'bKash', amount: 250, trx: '8KL992AA', status: 'Approved' }
+      ]
+    };
+
+    function toast(msg) {
+      const box = document.getElementById('toastBox');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => box.classList.add('hidden'), 2300);
+    }
+
+    function updateBalanceUI() {
+      const formatted = '৳' + state.balance.toFixed(2);
+      document.getElementById('headerBalance').textContent = formatted;
+      document.getElementById('depositWalletBal').textContent = formatted;
+      document.getElementById('profileBalance').textContent = formatted;
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.remove('active'));
+      const panel = document.getElementById('tab-' + tabName);
+      if (panel) panel.classList.add('active');
+
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.classList.toggle('text-teal-700', isActive);
+        btn.classList.toggle('text-slate-400', !isActive);
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderCategories() {
+      const grid = document.getElementById('categoryGrid');
+      grid.innerHTML = CATEGORIES.map(cat => {
+        const active = state.activeCat === cat.key;
+        return `
+          <button
+            type="button"
+            onclick="quickFilterCategory('${cat.key}')"
+            class="flex flex-col items-center justify-center p-2.5 rounded-2xl border transition ${
+              active
+                ? 'bg-teal-50 border-teal-600 text-teal-900 shadow-sm'
+                : 'bg-[#f8fbfa] border-[#e2ece9] text-slate-700 hover:bg-teal-50/50'
+            }"
+          >
+            <span class="text-lg leading-none">${cat.icon}</span>
+            <span class="text-[11px] font-bold mt-1.5 leading-tight text-center">${cat.label}</span>
+            <span class="text-[10px] text-slate-400">${cat.count}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function quickFilterCategory(catKey) {
+      state.activeCat = catKey;
+      const catObj = CATEGORIES.find(c => c.key === catKey);
+      document.getElementById('activeCatLabel').textContent = catObj ? catObj.label : 'All Products';
+      switchTab('home');
+      renderCategories();
+      filterHomeCatalog();
+    }
+
+    function clearHomeSearch() {
+      document.getElementById('homeSearchInput').value = '';
+      filterHomeCatalog();
+    }
+
+    function filterHomeCatalog() {
+      const q = document.getElementById('homeSearchInput').value.trim().toLowerCase();
+      document.getElementById('clearSearchBtn').classList.toggle('hidden', !q);
+
+      const list = PRODUCTS.filter(p => {
+        const matchCat = state.activeCat === 'all' || p.category === state.activeCat;
+        const matchQ = !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      document.getElementById('productCountBadge').textContent = `${list.length} items`;
+      const grid = document.getElementById('bestSellerGrid');
+
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-2 bg-white rounded-2xl p-6 text-center text-xs text-slate-500 border border-[#e2ece9]">No matching products found.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(p => `
+        <div class="bg-white rounded-2xl p-3 border border-[#e2ece9] shadow-sm flex flex-col justify-between gap-2.5">
+          <div>
+            <div class="flex items-center justify-between gap-1 mb-2">
+              <span class="w-8 h-8 rounded-xl bg-teal-50 text-teal-900 font-extrabold text-xs flex items-center justify-center">${p.ico}</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">${p.badge}</span>
+            </div>
+            <p class="text-xs font-bold text-slate-900 leading-snug">${p.name}</p>
+            <p class="text-[10px] text-slate-400 mt-0.5">${p.stock} pcs in stock</p>
+          </div>
+          <div class="flex items-center justify-between pt-1 border-t border-slate-100">
+            <span class="text-sm font-extrabold text-teal-800">৳${p.price}</span>
+            <button
+              type="button"
+              onclick="openBuyModal('${p.key}')"
+              class="px-2.5 py-1 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-bold active:scale-95 transition"
+            >Buy</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openBuyModal(productKey) {
+      const prod = PRODUCTS.find(p => p.key === productKey);
+      if (!prod) return;
+      state.selectedBuyKey = prod.key;
+      document.getElementById('buyModalCat').textContent = prod.category.toUpperCase();
+      document.getElementById('buyModalTitle').textContent = prod.name;
+      document.getElementById('buyModalMeta').textContent = `৳${prod.price.toFixed(2)} / pc • Stock: ${prod.stock} pcs`;
+      document.getElementById('buyQtyInput').value = 1;
+      refreshBuyTotal();
+      const modal = document.getElementById('buyModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeBuyModal() {
+      const modal = document.getElementById('buyModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function stepBuyQty(delta) {
+      const inp = document.getElementById('buyQtyInput');
+      inp.value = Math.max(1, (parseInt(inp.value, 10) || 1) + delta);
+      refreshBuyTotal();
+    }
+
+    function refreshBuyTotal() {
+      const prod = PRODUCTS.find(p => p.key === state.selectedBuyKey);
+      if (!prod) return;
+      const qty = Math.max(1, parseInt(document.getElementById('buyQtyInput').value, 10) || 1);
+      document.getElementById('buyTotalPrice').textContent = '৳' + (prod.price * qty).toFixed(2);
+    }
+
+    function confirmBuyOrder() {
+      const prod = PRODUCTS.find(p => p.key === state.selectedBuyKey);
+      if (!prod) return;
+      const qty = Math.max(1, parseInt(document.getElementById('buyQtyInput').value, 10) || 1);
+      const total = prod.price * qty;
+
+      if (state.balance < total) {
+        toast('Insufficient balance! Please Deposit first.');
+        return;
+      }
+
+      state.balance -= total;
+      prod.stock = Math.max(0, prod.stock - qty);
+      state.orders.unshift({
+        id: 'INV-' + Math.floor(1000 + Math.random() * 9000),
+        item: `${prod.name} x${qty}`,
+        amount: total,
+        status: 'Delivered',
+        time: 'Just now'
+      });
+
+      updateBalanceUI();
+      filterHomeCatalog();
+      renderProfileOrders();
+      renderNumMailOrders();
+      closeBuyModal();
+      toast(`Purchased ${prod.name} x${qty}!`);
+    }
+
+    // Num & Mail
+    function setNumMailMode(mode) {
+      state.nmMode = mode;
+      document.getElementById('nmModeBrowse').className = mode === 'browse'
+        ? 'px-2.5 py-1 rounded-lg bg-white text-teal-800 shadow-sm'
+        : 'px-2.5 py-1 rounded-lg text-slate-600';
+      document.getElementById('nmModeOrders').className = mode === 'orders'
+        ? 'px-2.5 py-1 rounded-lg bg-white text-teal-800 shadow-sm'
+        : 'px-2.5 py-1 rounded-lg text-slate-600';
+      document.getElementById('nmBrowseView').classList.toggle('hidden', mode !== 'browse');
+      document.getElementById('nmOrdersView').classList.toggle('hidden', mode !== 'orders');
+      renderNumMailOrders();
+    }
+
+    function setNumMailType(type) {
+      state.nmType = type;
+      document.getElementById('nmTypeSms').className = type === 'sms'
+        ? 'py-2 rounded-2xl text-xs font-bold bg-teal-700 text-white transition'
+        : 'py-2 rounded-2xl text-xs font-bold bg-slate-100 text-slate-700 transition';
+      document.getElementById('nmTypeMail').className = type === 'mail'
+        ? 'py-2 rounded-2xl text-xs font-bold bg-teal-700 text-white transition'
+        : 'py-2 rounded-2xl text-xs font-bold bg-slate-100 text-slate-700 transition';
+      renderNumMailList();
+    }
+
+    function renderServiceChips() {
+      const chips = ['All', 'WhatsApp', 'Telegram', 'Facebook', 'Instagram', 'Google'];
+      document.getElementById('serviceChips').innerHTML = chips.map(ch => `
+        <button
+          type="button"
+          onclick="selectServiceChip('${ch}')"
+          class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+            state.nmChip === ch ? 'bg-teal-700 text-white border-teal-700' : 'bg-[#f4faf8] text-slate-700 border-[#dcece8]'
+          }"
+        >${ch}</button>
+      `).join('');
+    }
+
+    function selectServiceChip(chip) {
+      state.nmChip = chip;
+      renderServiceChips();
+      renderNumMailList();
+    }
+
+    function renderNumMailList() {
+      const q = document.getElementById('numMailSearch').value.trim().toLowerCase();
+      const source = state.nmType === 'sms'
+        ? SMS_SERVICES
+        : PRODUCTS.filter(p => p.category === 'mails').map(p => ({
+            id: p.key,
+            name: p.name,
+            price: p.price,
+            stock: p.stock,
+            tag: p.badge,
+            ico: p.ico
+          }));
+
+      const filtered = source.filter(item => {
+        const matchChip = state.nmChip === 'All' || item.name.toLowerCase().includes(state.nmChip.toLowerCase());
+        const matchQ = !q || item.name.toLowerCase().includes(q);
+        return matchChip && matchQ;
+      });
+
+      document.getElementById('nmBrowseView').innerHTML = filtered.map(item => `
+        <div class="bg-white rounded-2xl p-3.5 border border-[#e2ece9] shadow-sm flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-10 h-10 rounded-2xl bg-teal-50 text-teal-900 font-bold flex items-center justify-center shrink-0">${item.ico}</span>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-slate-900 truncate">${item.name}</p>
+              <p class="text-[11px] text-slate-500">${item.tag} • ${item.stock.toLocaleString()} available</p>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <p class="text-sm font-extrabold text-teal-800">৳${item.price}</p>
+            <button type="button" onclick="orderServiceItem('${item.name}', ${item.price})" class="mt-1 px-3 py-1 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold">
+              Order
+            </button>
+          </div>
+        </div>
+      `).join('') || `<div class="bg-white rounded-2xl p-5 text-center text-xs text-slate-500 border border-[#e2ece9]">No services found.</div>`;
+    }
+
+    function orderServiceItem(name, price) {
+      if (state.balance < price) {
+        toast('Insufficient balance! Switch to Deposit.');
+        return;
+      }
+      state.balance -= price;
+      state.orders.unshift({
+        id: 'ORD-' + Math.floor(1000 + Math.random() * 9000),
+        item: `${name} (${state.nmType.toUpperCase()})`,
+        amount: price,
+        status: 'Active',
+        time: 'Just now'
+      });
+      updateBalanceUI();
+      renderProfileOrders();
+      renderNumMailOrders();
+      toast(`Ordered ${name} for ৳${price}!`);
+    }
+
+    function renderNumMailOrders() {
+      const box = document.getElementById('nmOrdersView');
+      box.innerHTML = state.orders.map(o => `
+        <div class="bg-white rounded-2xl p-3.5 border border-[#e2ece9] flex items-center justify-between">
+          <div>
+            <p class="text-xs font-extrabold text-slate-900">${o.item}</p>
+            <p class="text-[11px] text-slate-500">${o.id} • ${o.time}</p>
+          </div>
+          <span class="text-xs font-bold text-teal-800">৳${o.amount.toFixed(2)}</span>
+        </div>
+      `).join('');
+    }
+
+    // Deposit
+    function setQuickDeposit(amt) {
+      document.getElementById('depositAmountInput').value = amt;
+    }
+
+    function renderPaymentMethods() {
+      const grid = document.getElementById('paymentMethodsGrid');
+      grid.innerHTML = Object.keys(PAYMENT_INFO).map(method => {
+        const active = state.paymentMethod === method;
+        return `
+          <button
+            type="button"
+            onclick="selectPaymentMethod('${method}')"
+            class="py-2.5 px-3 rounded-2xl border text-xs font-extrabold flex items-center justify-between transition ${
+              active ? 'bg-teal-50 border-teal-600 text-teal-900' : 'bg-[#f8fbfa] border-[#e2ece9] text-slate-700'
+            }"
+          >
+            <span>${method}</span>
+            <span>${active ? '●' : '○'}</span>
+          </button>
+        `;
+      }).join('');
+      const info = PAYMENT_INFO[state.paymentMethod];
+      document.getElementById('payInstTitle').textContent = `${state.paymentMethod} Payment`;
+      document.getElementById('payInstNumber').textContent = info.number;
+      document.getElementById('payInstNote').textContent = info.note;
+    }
+
+    function selectPaymentMethod(method) {
+      state.paymentMethod = method;
+      renderPaymentMethods();
+    }
+
+    function copyPaymentNumber() {
+      const num = PAYMENT_INFO[state.paymentMethod].number;
+      copyToClipboard(num);
+      toast(`Copied ${state.paymentMethod} number!`);
+    }
+
+    function submitDepositRequest(e) {
+      e.preventDefault();
+      const amount = parseFloat(document.getElementById('depositAmountInput').value);
+      const trx = document.getElementById('depositTrxInput').value.trim();
+      if (isNaN(amount) || amount < 20) {
+        toast('Minimum deposit is ৳20.');
+        return;
+      }
+      if (!trx) {
+        toast('Please enter Transaction ID.');
+        return;
+      }
+
+      state.deposits.unshift({
+        id: 'DEP-' + Math.floor(100 + Math.random() * 900),
+        method: state.paymentMethod,
+        amount,
+        trx,
+        status: 'Pending'
+      });
+      document.getElementById('depositTrxInput').value = '';
+      renderDepositHistory();
+      toast(`Deposit request of ৳${amount} submitted!`);
+    }
+
+    function renderDepositHistory() {
+      document.getElementById('depositHistoryList').innerHTML = state.deposits.map(d => `
+        <div class="flex items-center justify-between bg-[#f8fbfa] border border-[#e2ece9] rounded-2xl px-3 py-2 text-xs">
+          <div>
+            <p class="font-bold text-slate-900">${d.method} • <span class="font-mono">${d.trx}</span></p>
+            <p class="text-[10px] text-slate-500">${d.id}</p>
+          </div>
+          <div class="text-right">
+            <p class="font-extrabold text-teal-800">+৳${d.amount.toFixed(2)}</p>
+            <span class="text-[10px] font-bold text-amber-600">${d.status}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // MB Check & Tools
+    function renderProxyProviders() {
+      document.getElementById('proxyProvidersGrid').innerHTML = PROXY_PROVIDERS.map(prov => {
+        const active = state.proxyProvider === prov;
+        return `
+          <button
+            type="button"
+            onclick="selectProxyProvider('${prov}')"
+            class="p-2.5 rounded-2xl border text-left transition ${
+              active ? 'bg-teal-50 border-teal-600 text-teal-900' : 'bg-[#f8fbfa] border-[#e2ece9] text-slate-700'
+            }"
+          >
+            <p class="text-xs font-extrabold">${prov}</p>
+            <p class="text-[10px] text-slate-500">Residential traffic</p>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectProxyProvider(prov) {
+      state.proxyProvider = prov;
+      renderProxyProviders();
+    }
+
+    function updateProxyCounter() {
+      const lines = document.getElementById('proxyBulkInput').value
+        .split('\n')
+        .map(l => l.trim())
+        .filter(Boolean);
+      document.getElementById('proxyLineCounter').textContent = `${Math.min(lines.length, 20)} / 20`;
+    }
+
+    function pasteSampleProxies() {
+      document.getElementById('proxyBulkInput').value =
+        '192.0.2.10:8080:user1:pass1\n198.51.100.24:9000:user2:pass2\n203.0.113.7:3128:user3:pass3';
+      updateProxyCounter();
+    }
+
+    function clearProxies() {
+      document.getElementById('proxyBulkInput').value = '';
+      document.getElementById('mbCheckResults').innerHTML = '';
+      updateProxyCounter();
+    }
+
+    function runMbCheck() {
+      const lines = document.getElementById('proxyBulkInput').value
+        .split('\n')
+        .map(l => l.trim())
+        .filter(Boolean)
+        .slice(0, 20);
+      if (!lines.length) {
+        toast('Paste at least 1 proxy line.');
+        return;
+      }
+      const box = document.getElementById('mbCheckResults');
+      box.innerHTML = lines.map((line, i) => {
+        const mb = (120 + ((i * 97 + line.length * 13) % 1800)).toFixed(1);
+        return `
+          <div class="flex items-center justify-between bg-[#f4faf8] border border-[#dcece8] rounded-xl px-3 py-2 text-xs">
+            <span class="font-mono truncate max-w-[65%]">${line}</span>
+            <span class="font-bold text-emerald-700">${mb} MB • ${state.proxyProvider}</span>
+          </div>
+        `;
+      }).join('');
+      toast(`Checked ${lines.length} proxies.`);
+    }
+
+    function setToolSubtab(sub) {
+      document.querySelectorAll('.tool-sub-btn').forEach(btn => {
+        const active = btn.dataset.subtool === sub;
+        btn.className = active
+          ? 'tool-sub-btn py-2 rounded-xl bg-white text-teal-800 shadow-sm'
+          : 'tool-sub-btn py-2 rounded-xl text-slate-600';
+      });
+      const isMb = sub === 'mb';
+      document.getElementById('subtool-mb').classList.toggle('hidden', !isMb);
+      document.getElementById('subtool-code').classList.toggle('hidden', isMb);
+      if (!isMb) {
+        state.codeToolType = sub;
+        const labels = {
+          outlook: 'Fetch latest Outlook/Hotmail verification code.',
+          gmail: 'Fetch latest Gmail inbox OTP code.',
+          otp: 'Fetch temporary OTP Mail verification token.'
+        };
+        document.getElementById('codeToolDesc').textContent = labels[sub];
+      }
+    }
+
+    function fetchMailCode() {
+      const email = document.getElementById('codeEmailInput').value.trim() || 'demo@outlook.com';
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const box = document.getElementById('codeResultBox');
+      box.classList.remove('hidden');
+      box.innerHTML = `<strong>${state.codeToolType.toUpperCase()}</strong> • ${email}<br/>OTP Code: <span class="text-base font-extrabold">${code}</span>`;
+      toast('Code fetched!');
+    }
+
+    // Profile & Admin
+    function renderProfileOrders() {
+      document.getElementById('profileOrderCount').textContent = `${state.orders.length} orders`;
+      document.getElementById('profileOrderList').innerHTML = state.orders.map(o => `
+        <div class="flex items-center justify-between bg-[#f8fbfa] border border-[#e2ece9] rounded-2xl px-3 py-2 text-xs">
+          <div>
+            <p class="font-bold text-slate-900">${o.item}</p>
+            <p class="text-[10px] text-slate-500">${o.id} • ${o.time}</p>
+          </div>
+          <span class="font-extrabold text-teal-800">৳${o.amount.toFixed(2)}</span>
+        </div>
+      `).join('');
+    }
+
+    function copyToClipboard(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (_) {}
+    }
+
+    function copyReferLink() {
+      const link = `https://t.me/XenoOtpStoreBot?start=ref_${tgUser.id}`;
+      copyToClipboard(link);
+      toast('Referral link copied!');
+    }
+
+    function openSupportChat() {
+      if (tg && tg.openTelegramLink) {
+        tg.openTelegramLink('https://t.me/XENOADMIN102');
+      } else {
+        window.open('https://t.me/XENOADMIN102', '_blank', 'noopener,noreferrer');
+      }
+    }
+
+    function openAdminDrawer() {
+      const drawer = document.getElementById('adminDrawer');
+      drawer.classList.remove('hidden');
+      drawer.classList.add('flex');
+    }
+
+    function closeAdminDrawer() {
+      const drawer = document.getElementById('adminDrawer');
+      drawer.classList.add('hidden');
+      drawer.classList.remove('flex');
+    }
+
+    function renderAdminActions() {
+      document.getElementById('adminActionsGrid').innerHTML = ADMIN_ACTIONS.map(label => `
+        <button
+          type="button"
+          onclick="triggerAdminAction('${label.replace(/'/g, "\\'")}')"
+          class="p-3 rounded-2xl bg-[#f4faf8] hover:bg-teal-50 border border-[#dcece8] text-left text-xs font-bold text-slate-800 transition active:scale-98"
+        >
+          ${label}
+        </button>
+      `).join('');
+    }
+
+    function triggerAdminAction(label) {
+      toast(`Admin action: ${label}`);
+      if (tg && tg.sendData) {
+        try {
+          tg.sendData(JSON.stringify({ action: 'admin_panel', label }));
+        } catch (_) {}
+      }
+    }
+
+    function renderTicker() {
+      const items = [...TICKER_EVENTS, ...TICKER_EVENTS];
+      document.getElementById('tickerTrack').innerHTML = items.map(txt =>
+        `<span class="mx-4 inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>${txt}</span>`
+      ).join('');
+    }
+
+    // Boot
+    document.getElementById('headerUserName').textContent = tgUser.first_name || 'XENO STORE';
+    document.getElementById('profileName').textContent = tgUser.first_name || 'XENO User';
+    document.getElementById('profileUid').textContent = `ID: ${tgUser.id}`;
+
+    updateBalanceUI();
+    renderCategories();
+    filterHomeCatalog();
+    renderServiceChips();
+    renderNumMailList();
+    renderNumMailOrders();
+    renderPaymentMethods();
+    renderDepositHistory();
+    renderProxyProviders();
+    renderProfileOrders();
+    renderAdminActions();
+    renderTicker();
+  </script>
+</body>
+</html>
